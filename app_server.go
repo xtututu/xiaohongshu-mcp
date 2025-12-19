@@ -14,17 +14,19 @@ import (
 )
 
 // AppServer 应用服务器结构体，封装所有服务和处理器
-type AppServer struct {
+ type AppServer struct {
 	xiaohongshuService *XiaohongshuService
 	mcpServer          *mcp.Server
 	router             *gin.Engine
 	httpServer         *http.Server
-}
+	baseURL            string // 服务器基础URL，用于生成完整的二维码URL
+ }
 
 // NewAppServer 创建新的应用服务器实例
-func NewAppServer(xiaohongshuService *XiaohongshuService) *AppServer {
+func NewAppServer(xiaohongshuService *XiaohongshuService, baseURL string) *AppServer {
 	appServer := &AppServer{
 		xiaohongshuService: xiaohongshuService,
+		baseURL:            baseURL,
 	}
 
 	// 初始化 MCP Server（需要在创建 appServer 之后，因为工具注册需要访问 appServer）

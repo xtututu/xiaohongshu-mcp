@@ -53,5 +53,8 @@ func setupRoutes(appServer *AppServer) *gin.Engine {
 		api.GET("/user/me", appServer.myProfileHandler)
 	}
 
+	// 临时文件路由 - 用于获取临时二维码图片
+	router.GET("/temp/:id", tempFileHandler)
+
 	return router
 }

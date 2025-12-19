@@ -4,6 +4,8 @@ var (
 	useHeadless = true
 
 	binPath = ""
+
+	baseURL = "https://test.xunkecloud.cn:8443/mcp"
 )
 
 func InitHeadless(h bool) {
@@ -21,4 +23,12 @@ func SetBinPath(b string) {
 
 func GetBinPath() string {
 	return binPath
+}
+
+func SetBaseURL(b string) {
+	baseURL = b
+}
+
+func GetBaseURL() string {
+	return baseURL
 }

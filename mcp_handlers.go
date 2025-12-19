@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/xpzouying/xiaohongshu-mcp/cookies"
 	"github.com/xpzouying/xiaohongshu-mcp/xiaohongshu"
@@ -46,8 +51,74 @@ func (s *AppServer) handleCheckLoginStatus(ctx context.Context) *MCPToolResult {
 	}
 }
 
+// 临时文件存储目录
+const tempDir = "./temp_qrcodes"
+
+// 确保临时目录存在
+func init() {
+	if err := os.MkdirAll(tempDir, 0755); err != nil {
+		logrus.Errorf("创建临时目录失败: %v", err)
+	}
+}
+
+// saveQRCodeToTempFile 将base64编码的二维码保存到临时文件，并返回文件ID
+func saveQRCodeToTempFile(base64QRCode string) (string, error) {
+	// 移除base64前缀
+	base64Data := strings.TrimPrefix(base64QRCode, "data:image/png;base64,")
+	
+	// 解码base64数据
+	data, err := base64.StdEncoding.DecodeString(base64Data)
+	if err != nil {
+		return "", err
+	}
+	
+	// 生成唯一文件名
+	fileID := fmt.Sprintf("qrcode_%d.png", time.Now().UnixNano())
+	filePath := filepath.Join(tempDir, fileID)
+	
+	// 保存文件
+	if err := os.WriteFile(filePath, data, 0644); err != nil {
+		return "", err
+	}
+	
+	return fileID, nil
+}
+
+// tempFileHandler 处理临时文件请求
+func tempFileHandler(c *gin.Context) {
+	fileID := c.Param("id")
+	if fileID == "" {
+		c.JSON(http.StatusBadRequest, ErrorResponse{
+			Error: "文件ID不能为空",
+			Code:  "FILE_ID_EMPTY",
+		})
+		return
+	}
+	
+	filePath := filepath.Join(tempDir, fileID)
+	
+	// 检查文件是否存在
+	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		c.JSON(http.StatusNotFound, ErrorResponse{
+			Error: "文件不存在",
+			Code:  "FILE_NOT_FOUND",
+		})
+		return
+	}
+	
+	// 提供文件下载
+	c.File(filePath)
+	
+	// 下载后删除临时文件
+	go func() {
+		// 等待一段时间确保文件下载完成
+		time.Sleep(5 * time.Second)
+		os.Remove(filePath)
+	}()
+}
+
 // handleGetLoginQrcode 处理获取登录二维码请求。
-// 返回二维码图片的 Base64 编码和超时时间，供前端展示扫码登录。
+// 返回二维码图片的 URL 和超时时间，供前端展示扫码登录。
 func (s *AppServer) handleGetLoginQrcode(ctx context.Context) *MCPToolResult {
 	logrus.Info("MCP: 获取登录扫码图片")
 
@@ -65,6 +136,18 @@ func (s *AppServer) handleGetLoginQrcode(ctx context.Context) *MCPToolResult {
 		}
 	}
 
+	// 保存二维码到临时文件
+	fileID, err := saveQRCodeToTempFile(result.Img)
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "保存二维码失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	// 生成完整的二维码URL
+	qrCodeURL := fmt.Sprintf("%s/temp/%s", s.baseURL, fileID)
+
 	now := time.Now()
 	deadline := func() string {
 		d, err := time.ParseDuration(result.Timeout)
@@ -74,14 +157,9 @@ func (s *AppServer) handleGetLoginQrcode(ctx context.Context) *MCPToolResult {
 		return now.Add(d).Format("2006-01-02 15:04:05")
 	}()
 
-	// 已登录：文本 + 图片
+	// 返回文本 + URL
 	contents := []MCPContent{
-		{Type: "text", Text: "请用小红书 App 在 " + deadline + " 前扫码登录 👇"},
-		{
-			Type:     "image",
-			MimeType: "image/png",
-			Data:     strings.TrimPrefix(result.Img, "data:image/png;base64,"),
-		},
+		{Type: "text", Text: fmt.Sprintf("请用小红书 App 在 %s 前扫码登录 👇\n二维码URL: %s", deadline, qrCodeURL)},
 	}
 	return &MCPToolResult{Content: contents}
 }

@@ -401,6 +401,38 @@ go run .
 go run . -headless=false
 ```
 
+### 命令行参数说明
+
+```bash
+# 基本参数
+./xiaohongshu-mcp-darwin-arm64 \
+  -headless=true \
+  -bin="" \
+  -port=":18060" \
+  -baseurl=""
+```
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `-headless` | bool | `true` | 是否使用无头模式（无浏览器界面） |
+| `-bin` | string | `""` | 浏览器二进制文件路径 |
+| `-port` | string | `":18060"` | 服务监听端口 |
+| `-baseurl` | string | `""` | 服务器基础URL（用于生成完整的二维码URL） |
+
+### 环境变量支持
+
+除了命令行参数外，还可以通过环境变量配置baseURL：
+
+```bash
+# 通过环境变量设置baseURL
+export XHS_MCP_BASEURL="https://example.com"
+./xiaohongshu-mcp-darwin-arm64
+```
+
+baseURL配置优先级：命令行参数 > 环境变量 > 默认值
+
+默认情况下，baseURL会自动设置为 `http://localhost:端口号`
+
 ## 1.4. 验证 MCP
 
 ```bash
